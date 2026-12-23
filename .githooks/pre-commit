@@ -1,3 +1,10 @@
 #!/bin/sh
 # Enable once per clone:  git config core.hooksPath .githooks
-exec python3 scripts/check_no_customer_data.py
+# Prefer the project's virtual environment: on Windows "python3" may be the Store stub.
+for py in .venv/Scripts/python.exe .venv/bin/python python3 python; do
+    if "$py" -c "" >/dev/null 2>&1; then
+        exec "$py" scripts/check_no_customer_data.py
+    fi
+done
+echo "guard: no working Python found; cannot check for customer data" >&2
+exit 1
