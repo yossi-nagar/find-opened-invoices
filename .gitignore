@@ -15,6 +15,9 @@ data/
 output/
 private/
 .env
+*.ini
+!examples/*.example.ini
+*.log
 
 # ---- Python ----
 __pycache__/

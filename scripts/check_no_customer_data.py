@@ -2,6 +2,7 @@
 
 Runs as a git pre-commit hook (see README) and in CI. Blocks:
   * ledger exports and reports: .rtf .xls* .csv (except examples/*.example.csv) .pdf .dat .zip
+  * email settings and logs: .ini (except examples/*.example.ini) .log
   * anything under data/, output/ or private/
   * notebooks saved with outputs (they can show real ledger lines)
 
@@ -16,7 +17,7 @@ import subprocess
 import sys
 from pathlib import PurePosixPath
 
-BLOCKED_SUFFIXES = {".rtf", ".xls", ".xlsx", ".xlsm", ".csv", ".pdf", ".dat", ".zip"}
+BLOCKED_SUFFIXES = {".rtf", ".xls", ".xlsx", ".xlsm", ".csv", ".pdf", ".dat", ".zip", ".ini", ".log"}
 BLOCKED_DIRS = {"data", "output", "private"}
 
 
@@ -30,7 +31,7 @@ def problem(name: str) -> str | None:
     if BLOCKED_DIRS & set(path.parts[:-1]):
         return "inside a data folder"
     suffix = path.suffix.lower()
-    if suffix in BLOCKED_SUFFIXES and not (path.parts[0] == "examples" and name.endswith(".example.csv")):
+    if suffix in BLOCKED_SUFFIXES and not (path.parts[0] == "examples" and path.name.endswith((".example.csv", ".example.ini"))):
         return f"{suffix} files may hold customer data"
     if suffix == ".ipynb":
         try:

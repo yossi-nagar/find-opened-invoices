@@ -35,6 +35,38 @@ Optional `--terms`: a CSV with columns `account,terms` (see [`examples/terms.exa
 | לבדיקה | Things to check by hand: ambiguous payments, rounding write-offs, totals that don't add up |
 | שיוכים | Every allocation the tool made and by which method, so you can audit it |
 
+## Desktop icon and email
+
+Put the exports in a fixed folder, double-click a desktop icon, and the report is made and emailed.
+
+```powershell
+.\scripts\install_shortcut.ps1
+```
+
+This creates the **Open invoices report** icon on the desktop. The first time, it also creates the settings file and opens it in Notepad:
+
+```
+%APPDATA%\find-opened-invoices\settings.ini
+```
+
+| Section | What to set |
+|---|---|
+| `[folder] path` | the folder you put the RTF exports in |
+| `[report]` | optional: `terms` (CSV path), `default_terms`, `tolerance`, `prefer` |
+| `[email] to` | one or more addresses, separated by commas. Leave empty for no email |
+| `[smtp]` | your mail server. For Gmail, use an [app password](https://myaccount.google.com/apppasswords). The password can go in the `FOI_SMTP_PASSWORD` environment variable instead |
+
+See [`examples/settings.example.ini`](examples/settings.example.ini). Clicking the icon takes every `.rtf` file in the folder and makes one report from them:
+
+| Where | What |
+|---|---|
+| `<folder>\reports\open_invoices_<time>.xlsx` | the report, also emailed as an attachment |
+| `<folder>\done\<time>\` | the files, once the report is written |
+| `<folder>\failed\<time>\` | files no report could be made from. A notice is emailed. To retry, move them back into the folder |
+| `<folder>\run.log` | what happened on each run |
+
+A window shows what happened and waits for Enter. If the email can't be sent, the report is still saved. The same thing from the command line: `python -m find_opened_invoices.inbox`.
+
 ## How it decides
 
 Credits (receipts, credit notes) are allocated to debits (invoices, opening balance) in passes, from the most to the least certain:
@@ -80,4 +112,4 @@ scripts/          check_no_customer_data.py – the guard used by the hook and C
 - **Credit notes:** link a credit note to the invoice it names, and keep unlinked ones as "זיכוי לא משויך".
 - **Manual decisions file:** remember "this receipt belongs to that invoice" between runs.
 - **Credit limits:** compare open balance + uncleared checks to each customer's limit.
-- **Scheduling:** weekly run (Windows Task Scheduler) that emails the report, and later pulling data through the Hashavshevet API instead of a manual export.
+- **Hashavshevet API:** pull the data directly instead of dropping a manual export in the folder.
