@@ -32,7 +32,8 @@ $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $desktop
 $link.TargetPath = $python
 $link.Arguments = "-m find_opened_invoices.inbox --config `"$Settings`" --pause"
 $link.WorkingDirectory = $repo
-$link.IconLocation = "$env:SystemRoot\System32\shell32.dll,4"
+$icon = Join-Path $repo "assets\app.ico"  # redraw with: python scripts\make_icon.py
+$link.IconLocation = if (Test-Path $icon) { "$icon,0" } else { "$env:SystemRoot\System32\shell32.dll,4" }
 $link.Description = "Make the open-invoices report from the RTF files in the inbox folder and email it"
 $link.Save()
 
