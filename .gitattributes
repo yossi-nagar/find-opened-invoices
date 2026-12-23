@@ -1,3 +1,4 @@
 # Hook scripts run under sh: Windows line endings would break them.
 .githooks/* text eol=lf
 *.sh text eol=lf
+*.bat text eol=crlf

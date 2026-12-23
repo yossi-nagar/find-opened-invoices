@@ -57,16 +57,15 @@ def test_files_are_reported_moved_to_done_and_mailed(tmp_path, monkeypatch):
 
     [batch] = _dirs(inbox / "done")
     assert sorted(p.name for p in batch.iterdir()) == ["a.rtf", "b.RTF"]
-    [report] = _dirs(inbox / "reports")
-    assert report.name == f"open_invoices_{batch.name}.xlsx"
+    report, ledger = (inbox / "reports" / f"{kind}_{batch.name}.xlsx" for kind in ("open_invoices", "ledger"))
+    assert sorted(_dirs(inbox / "reports")) == sorted([report, ledger])
     assert (inbox / "notes.csv").exists()
     assert _dirs(inbox / "processing") == []
 
     [msg] = FakeSMTP.sent
     assert msg["To"] == "a@test.co.il, b@test.co.il"
     assert FakeSMTP.login_as == ("bot@test.co.il", "50%off")
-    [att] = list(msg.iter_attachments())
-    assert att.get_filename() == report.name
+    assert [a.get_filename() for a in msg.iter_attachments()] == [report.name, ledger.name]
 
 
 def test_bad_file_goes_to_failed_with_notice(tmp_path, monkeypatch):

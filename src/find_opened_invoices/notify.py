@@ -68,13 +68,13 @@ def email_config(cp: configparser.ConfigParser) -> EmailConfig | None:
     )
 
 
-def send_email(cfg: EmailConfig, subject: str, body: str, attachment: Path | None = None) -> None:
+def send_email(cfg: EmailConfig, subject: str, body: str, attachments: list[Path] = ()) -> None:
     msg = EmailMessage()
     msg["From"] = cfg.sender
     msg["To"] = ", ".join(cfg.to)
     msg["Subject"] = f"{cfg.subject_prefix} – {subject}" if cfg.subject_prefix else subject
     msg.set_content(body)
-    if attachment is not None:
+    for attachment in attachments:
         msg.add_attachment(attachment.read_bytes(), maintype=XLSX[0], subtype=XLSX[1], filename=attachment.name)
 
     context = ssl.create_default_context()

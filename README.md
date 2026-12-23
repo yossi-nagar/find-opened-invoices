@@ -15,7 +15,7 @@ git config core.hooksPath .githooks                # blocks customer files on co
 
 # Put the export in data/ (ignored by git), then:
 python -m find_opened_invoices data/ledger.rtf -o output/open_invoices.xlsx \
-    --terms data/terms.csv --default-terms "שוטף+30"
+    --terms data/terms.csv --default-terms "שוטף+30" --ledger output/ledger.xlsx
 pytest
 ```
 
@@ -39,11 +39,13 @@ Optional `--terms`: a CSV with columns `account,terms` (see [`examples/terms.exa
 
 Put the exports in a fixed folder, double-click a desktop icon, and the report is made and emailed.
 
+**On a new PC**, follow [INSTALL.md](INSTALL.md), a step-by-step guide for non-developers. In short: install Python 3.10+ (tick *Add python.exe to PATH*), download this repository as a ZIP, extract it, and double-click **`install.bat`**. It creates `.venv`, installs the package, and runs `scripts\install_shortcut.ps1`. In a clone that's already set up, you can run that script directly:
+
 ```powershell
 .\scripts\install_shortcut.ps1
 ```
 
-This creates the **Open invoices report** icon on the desktop. The first time, it also creates the settings file and opens it in Notepad:
+This creates the **Open invoices report** icon on the desktop (`assets/app.ico`, drawn by `scripts/make_icon.py`). The first time, it also creates the settings file and opens it in Notepad:
 
 ```
 %APPDATA%\find-opened-invoices\settings.ini
@@ -61,6 +63,7 @@ See [`examples/settings.example.ini`](examples/settings.example.ini). Clicking t
 | Where | What |
 |---|---|
 | `<folder>\reports\open_invoices_<time>.xlsx` | the report, also emailed as an attachment |
+| `<folder>\reports\ledger_<time>.xlsx` | the ledger card itself as a table: every movement with debit, credit and balance, how much of each invoice is still open, and which invoices each payment was applied to. Also emailed |
 | `<folder>\done\<time>\` | the files, once the report is written |
 | `<folder>\failed\<time>\` | files no report could be made from. A notice is emailed. To retry, move them back into the folder |
 | `<folder>\run.log` | what happened on each run |

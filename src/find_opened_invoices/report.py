@@ -9,7 +9,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from .models import AccountResult
+from .models import AccountResult, Side
 from .terms import due_date
 
 AGING_BUCKETS = [(0, "טרם הגיע המועד"), (30, "1–30"), (60, "31–60"), (90, "61–90")]
@@ -117,6 +117,48 @@ def write_report(
     _finish(review, money_cols=(5,), date_cols=(4,))
     _finish(log, money_cols=(6,), date_cols=(3, 5))
 
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(path)
+    return path
+
+
+LEDGER_HEADERS = ["מפתח", "לקוח", "תאריך", "תאריך ערך", "סוג", "אסמכתא", "אסמכתא 2", "פרטים", "ח-ן נגדי",
+                  "חובה", "זכות", "יתרה", "פתוח", "שויך ל"]
+
+
+def write_ledger(results: list[AccountResult], path: str | Path) -> Path:
+    """The customer ledger card as a table: every movement, plus what the matching made of it."""
+    wb = Workbook()
+    wb.remove(wb.active)
+    ws = _sheet(wb, "כרטסת", LEDGER_HEADERS)
+
+    for result in sorted(results, key=lambda r: r.account.key):
+        acct = result.account
+        open_by_debit = {id(i.debit): i.open_amount for i in result.open_items}
+        applied_to: dict[int, list[str]] = {}
+        for a in result.allocations:
+            applied_to.setdefault(id(a.credit), []).append(a.debit.label)
+        running = 0.0
+        for m in acct.movements:
+            debit = m.amount if m.side is Side.DEBIT else None
+            credit = m.amount if m.side is Side.CREDIT else None
+            running = round(running + (debit or 0) - (credit or 0), 2)
+            balance = m.balance if m.balance is not None else running
+            if m.side is Side.DEBIT:
+                still_open = open_by_debit.get(id(m), 0.0)
+                applied = ""
+            else:
+                still_open = None
+                applied = ", ".join(applied_to.get(id(m), []))
+            ws.append([acct.key, acct.name, m.doc_date, m.value_date, "יתרת פתיחה" if m.is_opening else m.doc_type,
+                       m.ref, m.ref2, m.details, m.contra, debit, credit, balance, still_open, applied])
+        ws.append([acct.key, acct.name, None, None, "סה\"כ", None, None, None, None,
+                   acct.debit_total, acct.credit_total, acct.balance, result.open_total, None])
+        for cell in ws[ws.max_row]:
+            cell.font = Font(bold=True)
+
+    _finish(ws, money_cols=(10, 11, 12, 13), date_cols=(3, 4))
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(path)

@@ -9,6 +9,7 @@ by default %APPDATA%\\find-opened-invoices\\settings.ini.
 All RTF files in the folder go into one report:
 
     FOLDER/reports/open_invoices_<stamp>.xlsx
+    FOLDER/reports/ledger_<stamp>.xlsx        the ledger card as a table
     FOLDER/done/<stamp>/      the files, once the report is written
     FOLDER/failed/<stamp>/    files no report could be made from (see run.log)
 """
@@ -99,11 +100,12 @@ def process(settings: Settings) -> int:
     reports = folder / "reports"
     reports.mkdir(exist_ok=True)
     report = reports / f"open_invoices_{stamp}.xlsx"
+    ledger = reports / f"ledger_{stamp}.xlsx"
     output = io.StringIO()
     error = ""
     try:
         with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
-            code = run_report([*map(str, taken), "-o", str(report), *settings.report_args])
+            code = run_report([*map(str, taken), "-o", str(report), "--ledger", str(ledger), *settings.report_args])
     except SystemExit as e:  # bad report options in the settings
         code = e.code if isinstance(e.code, int) else 1
     except Exception as e:
@@ -126,24 +128,25 @@ def process(settings: Settings) -> int:
         log.error("No report could be made. The files were moved to %s", final)
 
     if settings.email is not None:
-        _mail(settings.email, stamp, code, [p.name for p in taken], output.getvalue(), error, report, final)
+        attachments = [f for f in (report, ledger) if f.exists()]
+        _mail(settings.email, stamp, code, [p.name for p in taken], output.getvalue(), error, attachments, final)
     return code if ok else 1
 
 
 def _mail(email: EmailConfig, stamp: str, code: int, names: list[str], output: str, error: str,
-          report: Path, final: Path) -> None:
+          attachments: list[Path], final: Path) -> None:
     files = "\n".join(f"  {n}" for n in names)
     if code in (0, 2):
         subject = stamp + (" – יש לבדוק" if code == 2 else "")
-        body = f"The open-invoices report is attached.\n\nFiles:\n{files}\n\n{output.strip()}\n"
-        attachment = report
+        body = (f"Attached: the open-invoices report and the ledger card as Excel.\n\n"
+                f"Files:\n{files}\n\n{output.strip()}\n")
     else:
         subject = f"{stamp} – FAILED"
         body = (f"No report could be made from:\n{files}\n\n{(error or output).strip()}\n\n"
                 f"The files were moved to {final}.\n")
-        attachment = None
+        attachments = []
     try:
-        send_email(email, subject, body, attachment)
+        send_email(email, subject, body, attachments)
         log.info("Emailed to %s", ", ".join(email.to))
     except smtplib.SMTPAuthenticationError as e:
         log.debug("Email failed", exc_info=True)
