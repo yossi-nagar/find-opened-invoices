@@ -33,3 +33,30 @@ def test_end_to_end_report(tmp_path):
     assert set(items) == {"10001", "10003"}
     assert items["10001"][10] == 20 and items["10001"][11] == "1–30"  # שוטף+30: 31/10 + 30 = 30/11
     assert items["10003"][11] == "טרם הגיע המועד"
+
+
+def test_ledger_excel_lists_every_movement_with_open_amounts(tmp_path):
+    card = tmp_path / "card.rtf"
+    card.write_bytes(build_card([
+        {
+            "key": "900001",
+            "name": 'לקוח א בע"מ',
+            "rows": [
+                Row("D", 1250, "10/10/26", ref="10001", doc_type="חל"),
+                Row("D", 840, "27/10/26", ref="10002", doc_type="חל"),
+                Row("C", 840, "05/11/26", ref2="5001", contra="300200"),
+            ],
+        }
+    ]))
+    ledger = tmp_path / "ledger.xlsx"
+
+    assert main([str(card), "-o", str(tmp_path / "r.xlsx"), "--as-of", "2026-12-20", "--ledger", str(ledger)]) == 0
+
+    ws = load_workbook(ledger)["כרטסת"]
+    header = [c.value for c in ws[1]]
+    rows = [dict(zip(header, r)) for r in ws.iter_rows(min_row=2, values_only=True)]
+    assert [(r["אסמכתא"], r["חובה"], r["זכות"], r["יתרה"]) for r in rows[:3]] == [
+        ("10001", 1250, None, 1250), ("10002", 840, None, 2090), (None, None, 840, 1250)]
+    assert rows[0]["פתוח"] == 1250 and rows[1]["פתוח"] == 0  # 10002 was paid by the receipt
+    assert rows[2]["שויך ל"] == "10002"
+    assert rows[3]["סוג"] == 'סה"כ' and rows[3]["יתרה"] == 1250 and rows[3]["פתוח"] == 1250

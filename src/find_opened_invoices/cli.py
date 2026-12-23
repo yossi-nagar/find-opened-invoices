@@ -8,7 +8,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from .matching import MatchSettings, match_account
-from .report import write_report
+from .report import write_ledger, write_report
 from .rtf_ledger import parse_ledger_rtf
 from .terms import load_terms
 
@@ -20,6 +20,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("ledger", nargs="+", type=Path, help="ledger card RTF file(s) exported from Hashavshevet")
     p.add_argument("-o", "--output", type=Path, default=Path("output/open_invoices.xlsx"), help="Excel report path")
+    p.add_argument("--ledger", dest="ledger_xlsx", type=Path, help="also write the ledger card itself to this Excel file")
     p.add_argument("--as-of", type=lambda s: datetime.strptime(s, "%Y-%m-%d").date(), default=date.today(),
                    help="date to count days overdue from (YYYY-MM-DD, default today)")
     p.add_argument("--terms", type=Path, help="CSV with columns account,terms (e.g. 900001,שוטף+30)")
@@ -44,6 +45,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     out = write_report(results, args.output, as_of=args.as_of, terms=terms, default_terms=args.default_terms)
+    if args.ledger_xlsx:
+        print(f"Ledger → {write_ledger(results, args.ledger_xlsx)}")
     bad = [r.account.key for r in results if not r.reconciles]
     print(f"{len(results)} account(s), {sum(len(r.open_items) for r in results)} open invoice(s) → {out}")
     if bad:
