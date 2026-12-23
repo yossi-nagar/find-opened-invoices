@@ -1,2 +1,83 @@
 # find-opened-invoices
-Find opened invoices for a given client
+
+Find the invoices that are **really** open on a Hashavshevet (חשבשבת) customer ledger card, even when receipts were never matched to invoices in Hashavshevet, and produce an Excel collection report.
+
+The receipts are usually posted to the right customer, so the customer's **balance** is correct. What is missing is *which* invoices that balance is made of. This tool works that out from the movements and says how sure it is.
+
+> ⚠️ **This repository is public.** Never commit ledger exports, reports or notebooks with outputs. See [Keeping customer data out of git](#keeping-customer-data-out-of-git).
+
+## Quick start
+
+```bash
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+git config core.hooksPath .githooks                # blocks customer files on commit
+
+# Put the export in data/ (ignored by git), then:
+python -m find_opened_invoices data/ledger.rtf -o output/open_invoices.xlsx \
+    --terms data/terms.csv --default-terms "שוטף+30"
+pytest
+```
+
+### Input
+
+A **ledger card (כרטסת הנהלת חשבונות)** printed from Hashavshevet to an **RTF** file. It can hold one customer or many. Include all movements since the last time the account was at zero, or the opening balance (יתרת פתיחה). Several files can be passed at once.
+
+Optional `--terms`: a CSV with columns `account,terms` (see [`examples/terms.example.csv`](examples/terms.example.csv)). Supported terms: `שוטף+30`, `שוטף 60`, `30` (days from the invoice), `שוטף`, `מזומן`.
+
+### Output (Excel, right-to-left)
+
+| Sheet | What it shows |
+|---|---|
+| סיכום | Per customer: balance on the card, open invoices, overdue, unallocated credit, rounding, and whether everything adds up to the balance |
+| חשבוניות פתוחות | Each open invoice: date, amount, open amount, due date, days overdue, aging bucket, confidence |
+| זכות לא משויכת | Receipts or credit notes not allocated to any invoice |
+| לבדיקה | Things to check by hand: ambiguous payments, rounding write-offs, totals that don't add up |
+| שיוכים | Every allocation the tool made and by which method, so you can audit it |
+
+## How it decides
+
+Credits (receipts, credit notes) are allocated to debits (invoices, opening balance) in passes, from the most to the least certain:
+
+1. **מותאם בחשבשבת** – lines that share a match number (when the export includes it).
+2. **לפי מספר חשבונית** – the receipt's reference or details name the invoice number.
+3. **לפי סכום** – the receipt equals one combination of open invoices issued before it (up to 4), and only one combination of *amounts* fits. If several invoices have the same amount, it takes the latest one before the payment (`--prefer oldest` for first-in-first-out). Differences of up to `--tolerance` ₪ (default 1) are closed as rounding.
+4. **משוער** – anything left is allocated oldest invoice first.
+
+Each customer gets the weakest method that was needed for it, so if any of its payments was estimated, its open invoices are marked **משוער**: check them before calling the customer.
+
+**Control:** open invoices − unallocated credit + rounding must equal the balance on the card. When it doesn't, the summary row is highlighted and a warning goes to the review sheet.
+
+### How the RTF is read
+
+Hashavshevet prints the card as a page layout, not a table. Each line is a paragraph with right-aligned tab stops. Empty columns are left out together with their stop, so a field's column is taken from its **tab stop position**, matched to the page's header row. Debit or credit isn't printed: it comes from how each line moves the running balance, checked against the account's printed debit total. See `src/find_opened_invoices/rtf_ledger.py`.
+
+## Project layout
+
+```
+src/find_opened_invoices/
+  rtf_ledger.py   parse the RTF ledger card into accounts and movements
+  matching.py     allocate credits to invoices (the passes above)
+  terms.py        credit terms → due dates
+  report.py       Excel report
+  cli.py          command line
+tests/            pytest, with synthetic ledger cards built by tests/rtf_builder.py
+notebooks/        exploration notebook (commit without outputs)
+scripts/          check_no_customer_data.py – the guard used by the hook and CI
+```
+
+## Keeping customer data out of git
+
+- `.gitignore` excludes `*.rtf`, `*.xlsx`, `*.csv`, `*.pdf`, `data/`, `output/` and `private/`.
+- `git config core.hooksPath .githooks` turns on a pre-commit hook that refuses those files, and notebooks saved with outputs, even if forced with `git add -f`.
+- CI runs the same check on every push.
+- Tests generate their own ledger cards with invented names and numbers. Never add a real export as a test fixture. Reproduce the case in `tests/rtf_builder.py` instead.
+
+## Not done yet
+
+- **Postdated checks (צ'קים דחויים):** show invoices covered by a check that hasn't cleared yet, with its due date, separately from paid ones. Needs the postdated-checks report or check due dates in the export.
+- **Bounced checks:** reopen the original invoice instead of treating the bounce as a new charge.
+- **Credit notes:** link a credit note to the invoice it names, and keep unlinked ones as "זיכוי לא משויך".
+- **Manual decisions file:** remember "this receipt belongs to that invoice" between runs.
+- **Credit limits:** compare open balance + uncleared checks to each customer's limit.
+- **Scheduling:** weekly run (Windows Task Scheduler) that emails the report, and later pulling data through the Hashavshevet API instead of a manual export.
