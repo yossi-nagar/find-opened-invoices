@@ -100,8 +100,15 @@ scripts/          check_no_customer_data.py – the guard used by the hook and C
 
 ## Keeping customer data out of git
 
-- `.gitignore` excludes `*.rtf`, `*.xlsx`, `*.csv`, `*.pdf`, `data/`, `output/` and `private/`.
-- `git config core.hooksPath .githooks` turns on a pre-commit hook that refuses those files, and notebooks saved with outputs, even if forced with `git add -f`.
+- `.gitignore` excludes `*.rtf`, `*.xlsx`, `*.csv`, `*.pdf`, `*.ini`, `*.log`, `data/`, `output/` and `private/`.
+- `git config core.hooksPath .githooks` turns on two hooks, both running `scripts/check_no_customer_data.py`:
+  - **pre-commit** checks the staged files.
+  - **pre-push** checks every commit about to be pushed, so a commit made with `--no-verify` is still caught.
+- They refuse:
+  - **files** that may hold data or secrets: ledger exports, reports, settings, logs, keys, anything in `data/`, `output/` or `private/`, and notebooks saved with outputs. This applies even if the files are forced in with `git add -f`.
+  - **content** in any text file or commit message: passwords and secrets, API tokens, private keys, real email addresses (`example.*` and `test.*` domains are fine), Israeli phone and ID numbers, and personal paths like `C:\Users\<name>\`.
+  - **your own list** of sensitive words, such as customer names, your own email or phone. Put one per line in `private/sensitive-words.txt`, which git ignores. Your `git config user.email` is checked automatically.
+- If a line is a deliberate exception, end it with `guard: allow`.
 - CI runs the same check on every push.
 - Tests generate their own ledger cards with invented names and numbers. Never add a real export as a test fixture. Reproduce the case in `tests/rtf_builder.py` instead.
 
